@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>chào naa aa</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --correct:#16a34a; --wrong:#ef4444;
+      --radius:12px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%; margin:0; background:linear-gradient(180deg,#071029 0%, #071a2a 100%); color:#e6eef6;}
+    .wrap{min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px;}
+    .card{width:100%; max-width:920px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:var(--radius); padding:28px; box-shadow:0 8px 30px rgba(2,6,23,0.6);}
+    .center{display:flex; align-items:center; justify-content:center; flex-direction:column; gap:18px;}
+    .upload-btn{background:transparent; border:2px dashed rgba(255,255,255,0.08); padding:28px 36px; border-radius:12px; color:var(--muted); cursor:pointer; transition:all .18s; text-align:center;}
+    .upload-btn:hover{border-color:rgba(6,182,212,0.9); color:var(--accent); transform:translateY(-4px);}
+    input[type=file]{display:none;}
+    .question-area{margin-top:12px;}
+    .q-title{font-size:20px; font-weight:600; margin-bottom:12px; color:#e6f6fb;}
+    /* ANSWERS: hiển thị theo hàng ngang, tự co giãn, wrap trên màn hình nhỏ */
+    .answers{display:flex; gap:12px; flex-wrap:wrap; align-items:stretch;}
+    .answer{background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.03); padding:12px 14px; border-radius:10px; cursor:pointer; transition:all .12s; display:flex; align-items:center; gap:12px; min-width:160px; flex:1 1 0;}
+    /* Nếu muốn 4 đáp án trên 1 hàng cố định, thay flex:1 1 0 bằng flex:1 1 calc(25% - 12px) */
+    .answer:hover{transform:translateY(-3px); box-shadow:0 6px 18px rgba(2,6,23,0.5);}
+    .answer.selected{outline:3px solid rgba(6,182,212,0.12); background:linear-gradient(90deg, rgba(6,182,212,0.06), rgba(6,182,212,0.02));}
+    .answer.correct{background:linear-gradient(90deg, rgba(22,163,74,0.12), rgba(22,163,74,0.04)); border-color:rgba(22,163,74,0.25);}
+    .answer.wrong{background:linear-gradient(90deg, rgba(239,68,68,0.08), rgba(239,68,68,0.02)); border-color:rgba(239,68,68,0.2);}
+    .controls{display:flex; gap:12px; margin-top:16px; align-items:center;}
+    .btn{background:var(--accent); color:#042027; padding:10px 14px; border-radius:10px; border:none; cursor:pointer; font-weight:600;}
+    .btn.ghost{background:transparent; color:var(--muted); border:1px solid rgba(255,255,255,0.04);}
+    .progress{color:var(--muted); font-size:14px;}
+    .score{font-size:18px; font-weight:700; color:#e6f6fb;}
+    .small{font-size:13px; color:var(--muted);}
+    .hidden{display:none;}
+    @media (max-width:820px){
+      .answer{min-width:140px;}
+    }
+    @media (max-width:520px){
+      .card{padding:18px;}
+      .upload-btn{padding:20px;}
+      /* Trên điện thoại, để 2 đáp án 1 hàng nếu đủ chỗ */
+      .answer{flex:1 1 calc(50% - 12px); min-width:0;}
+    }
+  </style>
+</head>
+<body>
+	<audio id="clickSfx" src="click.wav"></audio>
+
+  <div class="wrap">
+    <div class="card" id="app">
+      <div class="center" id="start-screen">
+        <label class="upload-btn" for="file-input" id="uploadLabel">
+          <div style="font-size:18px; font-weight:700; color:var(--accent)">Upload file</div>
+          <div class="small" style="margin-top:8px">upload file json thoi aa naa</div>
+        </label>
+        <input id="file-input" type="file" accept=".json,application/json" />
+        <div class="small">có đề cương nào em muốn chuyển thành json thì em nói anh henn naa</div>
+      </div>
+
+      <div id="quiz-screen" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div class="progress" id="progressText">Câu 1 / 10</div>
+          <div class="small" id="scoreText">Điểm: 0</div>
+        </div>
+
+        <div class="question-area" id="questionArea">
+          <div class="q-title" id="qTitle">Câu hỏi sẽ hiển thị ở đây</div>
+          <div class="answers" id="answersList"></div>
+        </div>
+
+        <div class="controls" id="controls">
+          <button class="btn ghost" id="prevBtn">Quay lại</button>
+          <div style="flex:1"></div>
+          <button class="btn hidden" id="submitBtn">Nộp</button>
+        </div>
+      </div>
+
+      <div id="result-screen" class="hidden center">
+        <div class="score" id="finalScore">Bạn trả lời đúng 0 / 0</div>
+        <div class="small" style="margin-top:8px" id="detailText">Chi tiết kết quả sẽ hiển thị ở đây.</div>
+        <div style="margin-top:18px; display:flex; gap:10px;">
+          <button class="btn" id="restartBtn">Làm lại</button>
+          <button class="btn ghost" id="uploadAgainBtn">Tải file khác</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Element refs
+    const fileInput = document.getElementById('file-input');
+    const startScreen = document.getElementById('start-screen');
+    const quizScreen = document.getElementById('quiz-screen');
+    const resultScreen = document.getElementById('result-screen');
+    const qTitle = document.getElementById('qTitle');
+    const answersList = document.getElementById('answersList');
+    const progressText = document.getElementById('progressText');
+    const scoreText = document.getElementById('scoreText');
+    const submitBtn = document.getElementById('submitBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const finalScore = document.getElementById('finalScore');
+    const detailText = document.getElementById('detailText');
+    const restartBtn = document.getElementById('restartBtn');
+    const uploadAgainBtn = document.getElementById('uploadAgainBtn');
+
+	const clickSfx = document.getElementById("clickSfx");
+
+    // State
+    let questions = [];
+    let index = 0;
+    let score = 0;
+    let userSelections = []; // array of sets or single index
+    let allowClickToSubmit = false;
+
+    function resetState(){
+      questions = [];
+      index = 0;
+      score = 0;
+      userSelections = [];
+      allowClickToSubmit = false;
+      scoreText.textContent = 'Điểm: 0';
+    }
+
+    function showStart(){ startScreen.classList.remove('hidden'); quizScreen.classList.add('hidden'); resultScreen.classList.add('hidden'); }
+    function showQuiz(){ startScreen.classList.add('hidden'); quizScreen.classList.remove('hidden'); resultScreen.classList.add('hidden'); }
+    function showResult(){ startScreen.classList.add('hidden'); quizScreen.classList.add('hidden'); resultScreen.classList.remove('hidden'); }
+
+    function isValidQuestion(obj){
+      if(!obj || typeof obj !== 'object') return false;
+      if(typeof obj.question !== 'string') return false;
+      if(!Array.isArray(obj.answers)) return false;
+      if(obj.answers.length === 0) return false;
+      for(const a of obj.answers){
+        if(typeof a.content !== 'string') return false;
+        if(typeof a.correct !== 'boolean') return false;
+      }
+      return true;
+    }
+
+    fileInput.addEventListener('change', (e)=>{
+      const files = e.target.files;
+      if(!files || files.length === 0){
+        alert('Vui lòng chọn 1 file JSON.');
+        return;
+      }
+      if(files.length > 1){
+        alert('Chỉ được upload 1 file duy nhất.');
+        fileInput.value = '';
+        return;
+      }
+      const file = files[0];
+      if(!file.name.toLowerCase().endsWith('.json')){
+        alert('Vui lòng chọn file có định dạng .json');
+        fileInput.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        try{
+          const raw = ev.target.result.trim();
+          if(!raw){
+            throw new Error('File rỗng');
+          }
+          let parsed = JSON.parse(raw);
+
+          if(Array.isArray(parsed)){
+            if(parsed.length === 0) throw new Error('Mảng câu hỏi rỗng');
+            for(const q of parsed){
+              if(!isValidQuestion(q)) throw new Error('Định dạng câu hỏi không hợp lệ trong mảng');
+            }
+            questions = parsed;
+          } else {
+            if(!isValidQuestion(parsed)) throw new Error('Định dạng câu hỏi không hợp lệ');
+            questions = [parsed];
+          }
+
+          index = 0;
+          score = 0;
+          userSelections = new Array(questions.length).fill(null);
+          renderQuestion();
+          showQuiz();
+        } catch(err){
+          alert('Lỗi khi đọc file JSON: ' + err.message);
+          fileInput.value = '';
+        }
+      };
+      reader.onerror = function(){
+        alert('Không thể đọc file.');
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    function renderQuestion(){
+      const q = questions[index];
+      qTitle.textContent = q.question;
+      answersList.innerHTML = '';
+      const correctCount = q.answers.filter(a=>a.correct).length;
+      allowClickToSubmit = (correctCount === 1);
+      submitBtn.classList.toggle('hidden', allowClickToSubmit);
+      prevBtn.disabled = index === 0;
+
+      // tạo phần tử đáp án theo hàng ngang
+      q.answers.forEach((ans, i) => {
+        const el = document.createElement('div');
+        el.className = 'answer';
+        el.tabIndex = 0;
+        el.dataset.index = i;
+        // hiển thị nội dung; có thể thêm ký tự A/B/C nếu muốn
+        const label = String.fromCharCode(65 + i); // A, B, C...
+        el.innerHTML = `<div style="font-weight:700; width:28px; color:var(--muted)">${label}</div><div style="flex:1">${ans.content}</div>`;
+        el.addEventListener('click', ()=> onAnswerClick(i));
+        el.addEventListener('keydown', (ev)=>{
+          if(ev.key === 'Enter' || ev.key === ' '){
+            ev.preventDefault();
+            onAnswerClick(i);
+          }
+        });
+        answersList.appendChild(el);
+      });
+
+      progressText.textContent = `Câu ${index+1} / ${questions.length}`;
+      scoreText.textContent = `Điểm: ${score}`;
+      userSelections[index] = allowClickToSubmit ? null : new Set();
+      updateUISelection();
+    }
+
+    function onAnswerClick(i){
+		clickSfx.currentTime = 0;
+		clickSfx.play();
+      const q = questions[index];
+      const correctCount = q.answers.filter(a=>a.correct).length;
+      const items = answersList.children;
+      if(correctCount === 1){
+        for(const el of items) el.classList.remove('selected');
+        items[i].classList.add('selected');
+        evaluateSingle(i);
+      } else {
+        const sel = userSelections[index] || new Set();
+        if(sel.has(i)) sel.delete(i); else sel.add(i);
+        userSelections[index] = sel;
+        updateUISelection();
+      }
+    }
+
+    function updateUISelection(){
+      const q = questions[index];
+      const correctCount = q.answers.filter(a=>a.correct).length;
+      const items = answersList.children;
+      for(let i=0;i<items.length;i++){
+        const el = items[i];
+        el.classList.remove('selected','correct','wrong');
+        if(correctCount === 1){
+          // nothing
+        } else {
+          const sel = userSelections[index] || new Set();
+          if(sel.has(i)) el.classList.add('selected');
+        }
+      }
+    }
+
+    function evaluateSingle(i){
+      const q = questions[index];
+      const items = answersList.children;
+      const isCorrect = !!q.answers[i].correct;
+      for(let j=0;j<items.length;j++){
+        const el = items[j];
+        el.classList.remove('selected','correct','wrong');
+        if(q.answers[j].correct) el.classList.add('correct');
+        else if(j === i && !q.answers[j].correct) el.classList.add('wrong');
+      }
+      if(isCorrect) score++;
+      scoreText.textContent = `Điểm: ${score}`;
+      setTimeout(()=> {
+        nextQuestion();
+      }, 800);
+    }
+
+    submitBtn.addEventListener('click', ()=>{
+      const sel = userSelections[index] || new Set();
+      evaluateMultiple(sel);
+      clickSfx.play();
+    });
+
+    function evaluateMultiple(sel){
+      const q = questions[index];
+      const items = answersList.children;
+      const correctIndexes = q.answers.map((a,i)=>a.correct?i:-1).filter(i=>i>=0);
+      for(let j=0;j<items.length;j++){
+        const el = items[j];
+        el.classList.remove('selected','correct','wrong');
+        if(q.answers[j].correct) el.classList.add('correct');
+        else if(sel.has(j) && !q.answers[j].correct) el.classList.add('wrong');
+      }
+      const selArr = Array.from(sel).sort((a,b)=>a-b);
+      const corrArr = correctIndexes.sort((a,b)=>a-b);
+      const equal = selArr.length === corrArr.length && selArr.every((v,i)=>v===corrArr[i]);
+      if(equal) score++;
+      scoreText.textContent = `Điểm: ${score}`;
+      setTimeout(()=> nextQuestion(), 900);
+    }
+
+    function nextQuestion(){
+      if(index < questions.length - 1){
+        index++;
+        renderQuestion();
+      } else {
+        showFinal();
+      }
+    }
+
+    prevBtn.addEventListener('click', ()=>{
+      if(index > 0){
+        index--;
+        renderQuestion();
+      }
+    });
+
+    function showFinal(){
+      finalScore.textContent = `Bạn trả lời đúng ${score} / ${questions.length}`;
+      const pct = Math.round((score / questions.length) * 100);
+      detailText.textContent = `Tỷ lệ đúng: ${pct}%`;
+      showResult();
+    }
+
+    restartBtn.addEventListener('click', ()=>{
+      index = 0;
+      score = 0;
+      userSelections = new Array(questions.length).fill(null);
+      renderQuestion();
+      showQuiz();
+    });
+
+    uploadAgainBtn.addEventListener('click', ()=>{
+      resetState();
+      fileInput.value = '';
+      showStart();
+    });
+
+    resetState();
+    showStart();
+
+    document.getElementById('uploadLabel').addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+  </script>
+</body>
+</html>
